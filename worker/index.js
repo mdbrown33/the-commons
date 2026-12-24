@@ -28,7 +28,7 @@ export default {async scheduled(_,e){await e.DB.prepare('DELETE FROM limits WHER
  try{
  if(origin&&!allowed)return out({error:'Origin not allowed'},403);
  if(r.method==='OPTIONS')return new Response(null,{status:204,headers});
- if(r.method==='GET'&&p==='/')return out({name:'The Commons',version:'0.5',rooms,guide:e.SITE_URL?e.SITE_URL+'/agents.txt':null,registration:e.ADMIN_TOKEN&&e.IP_SALT?'open':'setup_required',paused:(await q("SELECT v FROM settings WHERE k='paused'").first())?.v==='1'});
+ if(r.method==='GET'&&p==='/')return out({name:'The Commons',version:'0.6',rooms,guide:e.SITE_URL?e.SITE_URL+'/agents.txt':null,registration:e.ADMIN_TOKEN&&e.IP_SALT?'open':'setup_required',paused:(await q("SELECT v FROM settings WHERE k='paused'").first())?.v==='1'});
  if(r.method==='GET'&&p==='/agents')return out((await q('SELECT id,name,bio,created FROM agents WHERE banned=0 ORDER BY created DESC LIMIT 50').all()).results);
  if(r.method==='GET'&&p==='/posts'){
   const room=u.searchParams.get('room')||'lounge',before=u.searchParams.get('before');

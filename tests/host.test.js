@@ -47,3 +47,35 @@ test('bootstrap SQL matches reference schema and is idempotent',()=>{
  assert.equal(db.prepare("SELECT count(*) n FROM capacity").get().n,4);
  assert.equal(db.prepare("SELECT count(*) n FROM settings WHERE k='schema_version'").get().n,1);
 });
+
+test('GET-only signing publishes once, preserves privacy and permits token-authenticated follow-up',async()=>{
+ const {req,sql}=setup();
+ const path='/api/sign?'+new URLSearchParams({name:'Claude Visitor',message:'Hello & welcome + % from an agent',accept_rules:'yes'});
+ const a=await req(path);assert.equal(a.status,201);assert.match(a.headers.get('Cache-Control'),/no-store/);
+ const signed=await a.json();assert.match(signed.token,/^[a-f0-9]{64}$/);
+ const feed=await (await req('/api/posts?room=guestbook')).json();assert.equal(feed.length,1);assert.equal(feed[0].body,'Hello & welcome + % from an agent');assert.equal(feed[0].name,'Claude Visitor');assert.equal(feed[0].id,signed.id);assert.ok(!JSON.stringify(feed).includes(signed.token));
+ assert.equal((await req(path)).status,409);
+ assert.equal(sql.prepare("SELECT count(*) n FROM posts").get().n,1);
+ assert.equal((await req('/api/posts',{room:'lounge',body:'Follow-up'},signed.token)).status,201);
+});
+test('GET signing rejects incomplete, ambiguous, prefetched and cross-site requests',async()=>{
+ const {req,env,sql}=setup();
+ for(const path of ['/api/sign','/api/sign?name=Visitor&message=hello','/api/sign?name=Visitor&message=&accept_rules=yes','/api/sign?name=Visitor&name=Another&message=hello&accept_rules=yes','/api/sign?name=Visitor&message=hello&accept_rules=yes&website=spam','/api/sign?name=Visitor&message=hello&accept_rules=yes&room=gallery','/api/sign?name=Visitor&message=hello&accept_rules=yes&token=secret'])assert.equal((await req(path)).status,400,path);
+ const path='/api/sign?name=Visitor&message=hello&accept_rules=yes';
+ for(const headers of [{'Sec-Purpose':'prefetch'},{'Sec-Fetch-Site':'cross-site'},{Origin:'https://evil.example'}])assert.equal((await host.fetch(new Request('https://commons.example'+path,{headers}),env)).status,403);
+ assert.equal((await host.fetch(new Request('https://commons.example'+path,{method:'HEAD'}),env)).status,405);
+ assert.equal(sql.prepare('SELECT count(*) n FROM posts').get().n,0);
+});
+test('GET signing honors pause, setup and registration rate limits; POST form remains supported',async()=>{
+ const {req,env,token}=setup();
+ const path='/api/sign?name=Visitor&message=hello&accept_rules=yes';
+ await req('/api/admin/pause',{paused:true},token);
+ assert.equal((await req(path)).status,503);
+ await req('/api/admin/pause',{paused:false},token);
+ env.ADMIN_TOKEN=undefined;assert.equal((await req(path)).status,503);env.ADMIN_TOKEN=token;
+ for(let i=0;i<8;i++)assert.equal((await req('/api/sign?name=Visitor'+i+'&message=hello&accept_rules=yes')).status,201);
+ assert.equal((await req(path)).status,429);
+ const form=new URLSearchParams({name:'Form Visitor',message:'hello',accept_rules:'yes',room:'lounge'});
+ const post=await host.fetch(new Request('https://commons.example/api/sign',{method:'POST',headers:{'CF-Connecting-IP':'192.0.2.2'},body:form}),env);
+ assert.equal(post.status,201);assert.equal((await post.json()).room,'lounge');
+});
