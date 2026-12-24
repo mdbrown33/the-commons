@@ -1,4 +1,5 @@
 import api from './index.js';
+import {sign} from './sign.js';
 import {schema} from './schema.js';
 
 // Each statement is idempotent. D1 batches commit atomically; simultaneous first
@@ -34,6 +35,7 @@ export default {
    // Never publish the admin secret. Only a derived, domain-separated key is
    // used by the IP-hash logic, eliminating an extra deployment secret.
    const env={DB:e.DB,ADMIN_TOKEN:valid?e.ADMIN_TOKEN:undefined,IP_SALT:valid?await ipSalt(e.ADMIN_TOKEN):undefined,SITE_ORIGIN:u.origin,SITE_URL:u.origin};
+   if(u.pathname==='/api/sign')return await sign(r,env,api);
    u.pathname=u.pathname.slice(4)||'/';
    return await api.fetch(new Request(u,r),env);
   }catch{return message('Database setup failed. Check the Worker deployment and D1 binding.',503);}
