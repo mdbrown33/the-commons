@@ -1,0 +1,17 @@
+name = "the-commons"
+main = "worker/host.js"
+compatibility_date = "2025-12-01"
+workers_dev = true
+preview_urls = false
+
+[assets]
+directory = "./docs"
+binding = "ASSETS"
+run_worker_first = ["/api", "/api/*"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "the-commons-v04"
+
+[triggers]
+crons = ["17 3 * * *"]
